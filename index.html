@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAMA-7 Provider</title>
+<style>
+:root{--navy:#0b2e3f;--teal:#007a70;--bg:#f3f6f7;--line:#dbe4e6;--red:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--navy)}
+#app{display:flex;min-height:100vh}nav{width:210px;background:var(--navy);color:#fff;padding:16px}
+nav button{display:block;width:100%;text-align:left;background:none;margin:2px 0}nav button.on{background:var(--teal)}
+main{flex:1;padding:18px;min-width:0}section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px;overflow-x:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.cards div{background:#fff;border-top:4px solid var(--teal);border-radius:8px;padding:12px}.cards b{display:block;font-size:30px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+input,select{font:inherit;padding:8px;border:1px solid #a9bcc0;border-radius:6px;max-width:100%}
+button{font:inherit;padding:8px 14px;border:0;border-radius:6px;background:var(--teal);color:#fff;cursor:pointer}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:6px 0}label{display:flex;flex-direction:column;font-size:13px}.red{color:var(--red);font-weight:700}
+@media(max-width:700px){#app{display:block}nav{width:100%}nav button{display:inline-block;width:auto}}
+</style></head><body><div id="app">Loading…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient("https://yueszuyeoxmvcaqegjza.supabase.co","sb_publishable_R3WA9HjEuqdqiFMvJx4l7Q_bXWwlmfV");
+const app = document.getElementById('app');
+let page='Dashboard', pid=null, dirty=false, D={}, term='';
+const h = s => String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function q(p){const {data,error}=await p;if(error){alert(error.message);throw error}return data}
+const today = () => new Date().toISOString().slice(0,10);
+const F = (n,l,t='text',v='') => Array.isArray(t)
+  ? `<label>${l}<select name="${n}">${t.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></label>`
+  : `<label>${l}<input name="${n}" type="${t}" step="any" value="${h(v)}"></label>`;
+const form = (act,fields,btn,id='') => `<form data-act="${act}" data-id="${id}">${fields}<button>${btn}</button></form>`;
+const box = (t,b) => `<section><h3>${t}</h3>${b}</section>`;
+const table = (head,rows) => rows.length ? `<table><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>` : 'No records yet.';
+const mom = id => D.mothers.find(m=>m.id===id)||{};
+const open = id => `<button data-open="${id}">${h(mom(id).name)}</button>`;
+const code = m => 'M7-'+m.id.slice(0,8).toUpperCase();
+const when = s => new Date(s).toLocaleDateString();
+const STAT = ['Scheduled','Confirmed','Completed','Missed','Cancelled','Rescheduled'];
+const REF = ['Initiated','Mother contacted','Referred','Attended','Awaiting outcome','Completed'];
+
+const readings = l => table(['Date','Mother','BP (mmHg)','Pulse','Temp °C','Notes'], l.map(r=>[when(r.created_at),open(r.mother_id),h((r.sys??'-')+'/'+(r.dia??'-')),h(r.pulse),h(r.temp),h(r.note)]));
+const appts = l => table(['Date','Mother','Visit','Place and instructions','Status'], l.map(a=>[h(a.day+' '+(a.time||'')),open(a.mother_id),h(a.type),h([a.facility,a.instructions].filter(Boolean).join('. ')),
+  form('appointments',F('day','Date','date',a.day)+F('status','Status',STAT,a.status),'Update',a.id)]));
+const reports = l => table(['Received','Mother','Symptoms','Assessment and action'], l.map(r=>[when(r.created_at),open(r.mother_id),`<span class="${r.urgent?'red':''}">${r.urgent?'URGENT: ':''}${h(r.symptoms)}</span>`,
+  r.response?h(r.response):form('reports',F('response','What you assessed and did'),'Save',r.id)]));
+const refs = l => table(['Date','Mother','Reason and facility','Progress'], l.map(r=>[when(r.created_at),open(r.mother_id),h(r.reason+' → '+(r.facility||'')),
+  form('referrals',F('status','Status',REF,r.status)+F('outcome','Outcome','text',r.outcome),'Update',r.id)]));
+const follow = l => table(['Mother','Phone','Due','New date'], l.map(m=>[open(m.id),h(m.phone),`<span class="${m.next_followup<today()?'red':''}">${h(m.next_followup)}</span>`,form('mothers',F('next_followup','','date'),'Set',m.id)]));
+const fields = m => F('name','Full name','text',m.name)+F('age','Age','number',m.age)+F('phone','Phone','tel',m.phone)+F('community','Community','text',m.community)+F('status','Status',['Antenatal','Postnatal','Archived'],m.status)+F('edd','Expected delivery','date',m.edd)+F('delivery_date','Delivered on','date',m.delivery_date)+F('next_followup','Next follow-up','date',m.next_followup);
+const directory = () => table(['ID','Name','Status','Community','Next follow-up'], D.mothers.filter(m=>(m.name+m.phone+code(m)).toLowerCase().includes(term.toLowerCase()))
+  .map(m=>[code(m), m.approved?open(m.id):h(m.name)+` <button data-ok="${m.id}">Approve link (confirm identity first)</button>`, h(m.status),h(m.community),h(m.next_followup)]));
+
+async function load(){
+  const names=['mothers','readings','reports','appointments','referrals','notes'];
+  const res=await Promise.all(names.map(n=>q(db.from(n).select().order(n==='mothers'?'name':'id',{ascending:n==='mothers'}))));
+  names.forEach((n,i)=>D[n]=res[i]);
+}
+async function render(){
+  const {data:{session}}=await db.auth.getSession();
+  const prov=session && (await q(db.from('providers').select()))[0];
+  if(!prov){app.innerHTML=`<main><section><h2>MAMA-7 provider sign in</h2>${session?'<p class="red">This account is not yet registered as a provider.</p><button data-out>Sign out</button>':form('login',F('email','Email','email')+F('password','Password','password'),'Sign in')}</section></main>`;dirty=false;return}
+  await load(); dirty=false;
+  const due=D.mothers.filter(m=>m.next_followup&&m.next_followup<=today()&&m.status!=='Archived');
+  const waiting=D.reports.filter(r=>!r.response).sort((a,b)=>b.urgent-a.urgent);
+  const upcoming=D.appointments.filter(a=>a.day>=today()&&['Scheduled','Confirmed','Rescheduled'].includes(a.status));
+  const pages={
+   Dashboard:()=>`<div class="cards">${[['Registered mothers',D.mothers.length],['Active patients',D.mothers.filter(m=>m.approved&&m.status!=='Archived').length],['Urgent reports',waiting.filter(r=>r.urgent).length],['Awaiting review',waiting.length],['Follow-ups due or overdue',due.length],['Upcoming appointments',upcoming.length],['Missed appointments',D.appointments.filter(a=>a.status==='Missed').length],['Open referrals',D.referrals.filter(r=>r.status!=='Completed').length]].map(c=>`<div><b>${c[1]}</b>${c[0]}</div>`).join('')}</div>`
+     +box('Reports needing review',reports(waiting))+box('Follow-ups due',follow(due))+box('Recent observations',readings(D.readings.slice(0,5))),
+   Mothers:()=>box('Register a mother',form('new',fields({}),'Register'))+box('Patient directory',form('search',F('term','Search name, phone or ID','text',term),'Search')+directory()),
+   Reports:()=>box('Symptom reports',reports(D.reports)),
+   Appointments:()=>box('Appointments',appts(D.appointments)),
+   'Follow-ups':()=>box('Follow-up tracker',follow(D.mothers.filter(m=>m.next_followup).sort((a,b)=>a.next_followup.localeCompare(b.next_followup)))),
+   Referrals:()=>box('Referrals',refs(D.referrals)),
+   Patient:()=>{const m=mom(pid), of=k=>D[k].filter(x=>x.mother_id===pid);
+     return box(`${h(m.name)} (${code(m)})`,form('mothers',fields(m),'Save changes',m.id))
+     +box('Clinical observations',form('add:readings',F('sys','Systolic','number')+F('dia','Diastolic','number')+F('pulse','Pulse','number')+F('temp','Temp °C','number')+F('note','Notes'),'Record')+readings(of('readings')))
+     +box('Symptom reports',reports(of('reports')))
+     +box('Appointments',form('add:appointments',F('day','Date','date')+F('time','Time','time')+F('type','Visit',['Antenatal visit','Postnatal visit','Blood pressure review','Clinical assessment','Home visit','Urgent assessment'])+F('facility','Facility')+F('instructions','Instructions'),'Schedule')+appts(of('appointments')))
+     +box('Referrals',form('add:referrals',F('reason','Reason')+F('facility','Receiving facility'),'Refer')+refs(of('referrals')))
+     +box('Clinical notes',form('add:notes',F('note','New note'),'Add note')+table(['Date','Note'],of('notes').map(n=>[when(n.created_at),h(n.note)])))}
+  };
+  app.innerHTML=`<nav><h2>MAMA-7</h2><p>${h(prov.name)}<br>${h(prov.role)}, ${h(prov.code)}</p>${Object.keys(pages).filter(p=>p!=='Patient').map(p=>`<button class="${p===page?'on':''}" data-page="${p}">${p}</button>`).join('')}<button data-out>Sign out</button></nav><main><h2>${page}</h2>${pages[page]()}<small>Supports clinical judgement. It does not diagnose and is not a 24-hour emergency service.</small></main>`;
+}
+app.addEventListener('input',()=>dirty=true);
+app.addEventListener('click',async e=>{const d=e.target.dataset;
+  if(d.page){page=d.page;render()}
+  if(d.open){pid=d.open;page='Patient';render()}
+  if(d.ok){await q(db.from('mothers').update({approved:true}).eq('id',d.ok));render()}
+  if('out' in d){await db.auth.signOut();page='Dashboard';render()}});
+app.addEventListener('submit',async e=>{e.preventDefault();
+  const {act,id}=e.target.dataset, v=Object.fromEntries([...new FormData(e.target)].map(([k,x])=>[k,x||null]));
+  if(act==='login') await q(db.auth.signInWithPassword(v));
+  else if(act==='search') term=v.term||'';
+  else if(act==='new'){const {data:{user}}=await db.auth.getUser();await q(db.from('mothers').insert({...v,provider_id:user.id,approved:true}))}
+  else if(act.startsWith('add:')) await q(db.from(act.slice(4)).insert({...v,mother_id:pid}));
+  else await q(db.from(act).update(v).eq('id',id));
+  render()});
+render(); setInterval(()=>{if(!dirty)render()},30000);
+</script></body></html>
