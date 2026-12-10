@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MAMA-7 Mother</title>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#4a1534;--teal:#d6457a;--lilac:#ee7fa8;--soft:#fde5ee;--red:#c0262d}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 "Urbanist",system-ui,sans-serif;background:#fdf1f5;color:var(--navy)}
+#app{max-width:480px;margin:auto;padding:18px 14px 120px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}header b{font-size:23px}header small{display:block;color:#6d6575}
+section{background:#fff;border-radius:26px;padding:16px;margin-bottom:12px;box-shadow:0 10px 24px #7a234814,inset 0 -3px 0 #f9e6ee}h3{margin:0 0 8px}
+.card{background:linear-gradient(145deg,#f59bbb,#d6457a);color:#fff}.card big{display:block;font-size:24px;font-weight:800}
+input,button{font:inherit;width:100%;padding:13px;border-radius:30px;border:1px solid #f0c9d8;margin:5px 0}
+button{background:linear-gradient(145deg,#ee7fa8,#c7356b);color:#fff;border:0;font-weight:700;box-shadow:0 5px 0 #99234f;cursor:pointer}button:active{transform:translateY(3px);box-shadow:0 2px 0 #99234f}
+.alt{background:#fff;color:var(--navy);box-shadow:0 5px 0 #ecd0dc}.red{background:var(--red);box-shadow:0 5px 0 #87141a}.danger{color:var(--red);font-weight:700}
+.hero{position:relative;height:250px}.hero svg{width:100%;height:100%;filter:drop-shadow(0 18px 14px #8a4b4040)}
+.float{position:absolute;background:#ffffffcc;backdrop-filter:blur(8px);border-radius:22px;padding:10px 16px;box-shadow:0 12px 24px #7a234826;font-size:13px}.float b{display:block;font-size:28px}
+.l{left:0;bottom:8px;transform:rotate(-7deg)}.r{right:0;top:8px;transform:rotate(7deg)}
+.bar{height:20px;border-radius:20px;background:#f3dde5;overflow:hidden}.bar i{display:block;height:100%;border-radius:20px;background:var(--lilac)}
+.grid,.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid section b{font-size:28px;display:block}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:12px;text-align:center;font-size:12px}.week div{background:#fff;border-radius:22px;padding:8px 0}.week b{display:block;font-size:16px}.week .on{background:var(--lilac);color:#fff}
+.tiles label{border:2px solid #f8d9e5;border-radius:18px;padding:12px;display:flex;gap:8px;align-items:center}.tiles input{width:20px;margin:0}.tiles label:has(:checked){border-color:var(--teal);background:var(--soft)}
+nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94%,450px);display:flex;gap:4px;background:var(--navy);border-radius:40px;padding:7px;box-shadow:0 12px 24px #4a153455}
+nav button{background:none;box-shadow:none;font-size:13px;margin:0;padding:11px 2px}nav button.on{background:var(--lilac)}
+.item{border-top:1px solid #f7e6ed;padding:9px 0}
+select,textarea{font:inherit;width:100%;padding:13px;border-radius:18px;border:1px solid #f0c9d8;margin:5px 0}@media print{body *{visibility:hidden}.card,.card *{visibility:visible;color:#000}}
+</style></head><body><div id="app">Loading…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// storageKey keeps the mother sign-in separate from the provider sign-in on the same device
+const db = supabase.createClient("https://yueszuyeoxmvcaqegjza.supabase.co","sb_publishable_R3WA9HjEuqdqiFMvJx4l7Q_bXWwlmfV",{auth:{storageKey:'mama7-mother'}});
+const app=document.getElementById('app');
+let tab='Home', dirty=false;
+// TRANSLATIONS: left side is the English on screen. A language appears in the menu once it has words.
+// Krio is a DRAFT: have a Krio-speaking nurse check it. Mende and Temne: ask qualified speakers to fill them.
+const WORDS={Krio:{'Home':'Os','Report':'Ripɔt','Me':'Mi','Sign in':'Kam insay','Sign out':'Kɔmɔt','How are you feeling?':'Aw yu de fil?','I do not feel well':'A nɔ de fil fayn','My appointments':'Mi apɔntmɛnt dɛm','My health records':'Mi wɛlbɔdi rɛkɔd dɛm','Learn about my health':'Lan bɔt mi wɛlbɔdi','Send to my provider':'Sɛn to mi nɔs ɔ dɔktɔ','Next appointment':'Nɛks apɔntmɛnt'},Mende:{},Temne:{}};
+let lang='English';try{lang=localStorage.m7lang||'English'}catch(e){}
+function tr(){const w=WORDS[lang];if(!w)return;const t=document.createTreeWalker(app,NodeFilter.SHOW_TEXT);let n;while(n=t.nextNode()){const k=n.nodeValue.trim();if(w[k])n.nodeValue=w[k]}}
+new MutationObserver(tr).observe(app,{childList:true,subtree:true});
+const pick=document.createElement('select');pick.setAttribute('aria-label','Language');
+pick.innerHTML=['English',...Object.keys(WORDS).filter(k=>Object.keys(WORDS[k]).length)].map(k=>`<option value="${k}" ${k===lang?'selected':''}>${k}${k==='Krio'?' (draft)':''}</option>`).join('');
+pick.style.cssText='display:block;max-width:450px;margin:8px auto 0';document.body.prepend(pick);
+pick.onchange=()=>{lang=pick.value;try{localStorage.m7lang=lang}catch(e){}render()};
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+function listen(done){if(!Speech)return alert('Voice does not work on this browser. Please tap or type.');if(!confirm('Your voice may be sent to your browser company to turn it into words. Continue?'))return;const r=new Speech();r.lang='en-GB';r.onresult=x=>done(x.results[0][0].transcript.replace(/\.$/,''));r.onerror=()=>alert('I could not hear you.');r.start()}
+async function findClinics(){const out=document.getElementById('near');dirty=true;out.textContent='Finding your location…';
+  navigator.geolocation.getCurrentPosition(async pos=>{try{
+    const {latitude:a,longitude:o}=pos.coords;out.textContent='Searching nearby…';
+    const query=`[out:json][timeout:25];nwr(around:15000,${a},${o})[~"^(amenity|healthcare)$"~"^(hospital|clinic|doctors|health_post|birthing_centre|centre)$"];out center 80;`;
+    const j=await (await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query))).json();
+    const km=e=>{const c=e.center||e;return 111*Math.hypot(c.lat-a,(c.lon-o)*Math.cos(a*Math.PI/180))};
+    const list=j.elements.filter(e=>e.tags?.name).sort((x,y)=>km(x)-km(y)).slice(0,20);
+    out.innerHTML=list.map(e=>`<button class="alt" data-clinic="${h(e.tags.name)}">${h(e.tags.name)} · ${km(e).toFixed(1)} km</button>`).join('')||'No named facilities found nearby. Type the name below.';
+  }catch(e){out.textContent='Search failed. Type the name below.'}},()=>out.textContent='Location is off. Type the name below.')}
+
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function q(p){const {data,error}=await p;if(error){alert(error.message);throw error}return data}
+const box=(t,b,c='')=>`<section class="${c}"><h3>${t}</h3>${b}</section>`;
+const inp=(n,l,t='text',x='required')=>`<label>${l}<input name="${n}" type="${t}" ${x}></label>`;
+const head=s=>`<header><div><small>MAMA-7</small><b>${s}</b></div></header>`;
+const BABY='<svg viewBox="0 0 200 200" role="img" aria-label="Baby"><defs><radialGradient id="g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffe0d2"/><stop offset=".6" stop-color="#efa78e"/><stop offset="1" stop-color="#cf745f"/></radialGradient></defs><g fill="url(#g)"><ellipse cx="108" cy="122" rx="43" ry="54" transform="rotate(35 108 122)"/><ellipse cx="92" cy="161" rx="36" ry="18" transform="rotate(12 92 161)"/><circle cx="83" cy="68" r="43"/><ellipse cx="77" cy="119" rx="34" ry="13" transform="rotate(-25 77 119)"/><circle cx="101" cy="73" r="9"/></g><path d="M56 70q8 6 16 0M62 91q7 4 13 0" fill="none" stroke="#9c5141" stroke-width="3" stroke-linecap="round"/></svg>';
+const SIGNAL=l=>l??'—';
+const DANGER=['Heavy bleeding','Convulsions','Difficulty breathing','Severe headache','Blurred vision','Severe tummy pain','Fever','Baby not feeding well','Baby breathing badly'];
+const OTHER=['Persistent vomiting','Pain or other worry','Headache','Dizziness','Swollen face or feet','Back pain','Tiredness'];
+const emergency='<p class="danger">Heavy bleeding, convulsions, difficulty breathing, severe headache, blurred vision, severe pain or fever: go to a health facility NOW. Do not wait for a reply.</p>';
+const LEARN={'Pregnancy care':'Aim for at least 8 antenatal contacts. Eat a variety of foods, drink clean water, rest, take the supplements your provider gives you and sleep under a treated bed net.',
+'After delivery':'Have checks within 24 hours, at 48 to 72 hours, at 7 to 14 days and at 6 weeks. Wash your hands and keep any wound clean and dry. Tell your provider if you feel very sad or worried.',
+'Breastfeeding':'Start within the first hour. Give only breast milk for 6 months.',
+'Newborn care':'Keep the baby warm. Keep the cord clean and dry and put nothing on it unless a health worker tells you to.',
+'Newborn danger signs':'Get help at once if the baby will not feed, has convulsions, breathes fast or with difficulty, feels very hot or cold, turns yellow or hardly moves.'};
+const sel=(n,l,o)=>`<label>${l}<select name="${n}">${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`;
+const mic='<button type="button" class="alt" data-mic>🎤 Speak (English)</button>';
+async function render(){
+  dirty=false;
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){app.innerHTML=head('Detect early. Act promptly. Protect mothers.')+box('Welcome, Mama',`<form data-act="login">${inp('user','User name')}${inp('password','Password (6 or more characters)','password','required minlength="6"')}<button>Sign in</button><button name="new" value="1" class="alt">Create my account</button></form>`)+box('Emergency',emergency);return}
+  const m=(await q(db.from('mothers').select().eq('user_id',session.user.id)))[0];
+  const out='<button class="alt" data-out>Sign out</button>';
+  if(!m){app.innerHTML=head('Connect with your health provider')+box('Your details',`<form data-act="link">${inp('code','Provider code (from your clinic)')}${inp('name','Your full name')}<button type="button" class="alt" data-fill="name">🎤 Say my name</button>${inp('phone','Phone number','tel')}${inp('community','Community')}<button type="button" class="alt" data-fill="community">🎤 Say my community</button>${inp('age','Age','number')}${sel('status','I am',['Antenatal','Postnatal'])}${inp('edd','Expected delivery date (if pregnant)','date','')}${inp('delivery','Delivery date (if baby is born)','date','')}<p>Your provider uses these details to plan your care.</p><label><input type="checkbox" required style="width:auto"> I agree that this provider may see my health information</label><button>Send request</button></form>`)+out;return}
+  if(!m.approved){app.innerHTML=head('Request sent')+box('Waiting for approval','Your provider must confirm it is you. This page updates by itself.')+box('Emergency',emergency)+out;return}
+  const [prov,appts,reports,reads,tests]=await Promise.all([q(db.rpc('my_provider')),
+    ...['appointments','reports','readings','tests'].map(t=>q(db.from(t).select().eq('mother_id',m.id).order('id',{ascending:false})))]);
+  const p=prov[0]||{};
+  const today=new Date().toISOString().slice(0,10);
+  const next=appts.filter(a=>a.day>=today&&['Scheduled','Confirmed','Rescheduled'].includes(a.status)).sort((a,b)=>a.day.localeCompare(b.day))[0];
+  const appt=a=>`<div class="item"><b>${h(a.day)} ${h(a.time)}</b><br>${h(a.type)} · ${h(a.facility)}<br>${h(a.instructions)}<br>${h(a.status)}</div>`;
+  const after=m.status==='Postnatal'&&m.delivery_date;
+  const day=after?Math.floor((Date.parse(today)-Date.parse(m.delivery_date))/864e5)+1:0;
+  const wk=!after&&m.edd?Math.max(0,Math.min(40,40-Math.ceil((Date.parse(m.edd)-Date.parse(today))/6048e5))):null;
+  const bar=n=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,n))}%"></i></div>`;
+  const r=reads[0]||{};
+  const strip=()=>{const d=new Date(today);d.setUTCDate(d.getUTCDate()-d.getUTCDay());return '<div class="week">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(n=>{const iso=d.toISOString().slice(0,10),num=d.getUTCDate();d.setUTCDate(num+1);return `<div class="${iso===today?'on':''}">${n}<b>${num}</b>${appts.some(a=>a.day===iso)?'●':'&nbsp;'}</div>`}).join('')+'</div>'};
+  const vitals=`<div class="grid">${box('Blood pressure',`<b>${r.sys?h(r.sys+'/'+r.dia):'—'}</b>mmHg`,'card')}${box('Heart rate',`<b>${h(SIGNAL(r.pulse))}</b>bpm`)}${box('Temperature',`<b>${h(SIGNAL(r.temp))}</b>°C`)}${box('Next follow-up',`<strong>${h(m.next_followup||'Not set')}</strong>`,'card')}</div>`;
+  const testList=tests.map(t=>`<div class="item"><b>${h(t.name)}</b>${t.week?' · week '+h(t.week):''}<br>${h(t.result)}</div>`).join('')||'Your provider has not added any test results.';
+  const clinic=box('My clinic or hospital',`<p><b>${h(m.facility||'Not chosen yet')}</b></p><button type="button" data-find>📍 Show facilities near me</button><div id="near"></div><form data-act="clinic">${inp('facility','Or type the name')}<button>Save</button></form><small>Map data © OpenStreetMap contributors. Some facilities may be missing.</small>`);
+  const phone=String(p.phone||'').replace(/[^+0-9]/g,'');
+  const contact=phone?`<a href="tel:${phone}"><button type="button">📞 Call my provider</button></a><a href="sms:${phone}?body=${encodeURIComponent('MAMA-7: I am '+m.name+'. Please contact me.')}"><button type="button" class="alt">✉️ Send SMS</button></a>`:'No phone number added yet. Visit your health facility.';
+  const alerts=[m.next_followup&&'Follow-up due '+m.next_followup,next&&`Upcoming visit ${next.day} ${next.time||''}`,...reports.filter(x=>x.response).map(x=>'Provider replied: '+x.response)].filter(Boolean);
+  let seen=[];try{seen=JSON.parse(localStorage.m7seen||'[]')}catch(e){}
+  const unread=alerts.filter(x=>!seen.includes(x)).length;
+  if(tab==='Alerts'){try{localStorage.m7seen=JSON.stringify(alerts)}catch(e){}}
+  const pages={
+    Home:()=>(m.facility?'':clinic)+`<h3>${after?'After-birth journey':'Pregnancy journey'}</h3><div class="hero">${BABY}`
+      +(after?`<div class="float r"><b>${day}</b>Days since birth</div>`:wk===null?'<div class="float r">Ask your provider to add your due date</div>':`<div class="float r"><b>${wk}</b>Completed weeks</div><div class="float l"><b>${40-wk}</b>Remaining weeks</div>`)+'</div>'
+      +(after&&day<=7?box(`MAMA-7 protection: day ${day} of 7`,bar(day/7*100)):'')
+      +(next?box('Next appointment',appt(next)):'')+'<button class="red" data-tab="Report">I do not feel well</button><button class="alt" data-tab="Visits">My appointments</button><button class="alt" data-tab="Me">My maternal card</button><button class="alt" data-tab="Monitor">My health records</button><button class="alt" data-tab="Learn">Learn about my health</button>',
+    Monitor:()=>strip()+(wk===null?'':box('Pregnancy timeline',`Week ${wk} of 40${bar(wk*2.5)}`))+vitals+box('Tests and screening',testList)
+      +box('Blood pressure history',reads.map(x=>`<div class="item"><b>${h(x.sys??'—')}/${h(x.dia??'—')} mmHg</b> · ${x.weight?h(x.weight)+' kg · ':''}${new Date(x.created_at).toLocaleDateString()}</div>`).join('')||'No readings yet.'),
+    Report:()=>box('How are you feeling?',emergency+`<form data-act="report"><div class="tiles">${[...DANGER,...OTHER].map(s=>`<label><input type="checkbox" name="s" value="${s}">${s}</label>`).join('')}</div>${sel('since','When did it start?',['Today','Yesterday','2 to 3 days ago','More than 3 days ago'])}${inp('extra','Tell us how you feel','text','')}${mic}<button>Send to my provider</button></form>`)
+      +box('My reports',reports.map(x=>`<div class="item">${h(x.symptoms)}<br><b>${x.response?'Provider: '+h(x.response):'Waiting for review'}</b></div>`).join('')||'No reports yet.'),
+    Visits:()=>strip()+box('My appointments',appts.map(appt).join('')||'No appointments yet.')
+      +box('Ask for a visit',`<p>This is a request, not a confirmed appointment.</p><form data-act="request">${sel('type','Visit',['Antenatal','Postnatal','Blood pressure review','General assessment'])}${inp('date','Preferred date','date')}<button>Send request</button></form>`),
+    Me:()=>clinic+box('My maternal card',`<big>${h(m.name)}</big>ID M7-${m.id.slice(0,8).toUpperCase()}<br>${h(m.status)}<br>${h(p.role)}: ${h(p.name)}<br>${h(m.community)}<br>Clinic: ${h(m.facility||'—')}<br>Age: ${h(m.age??'—')} · Phone: ${h(m.phone)}<br>${after?'Delivered: '+h(m.delivery_date):'Due: '+h(m.edd||'—')}<br>Follow-up: ${h(m.next_followup||'—')}`,'card')+'<button class="alt" data-print>Print or save my card</button>'+box('Contact my provider',contact)+box('Emergency',emergency)+out,
+    Alerts:()=>box('Notifications',alerts.map(x=>`<div class="item">${seen.includes(x)?'':'<b>NEW </b>'}${h(x)}</div>`).join('')||'Nothing new.'),
+    Learn:()=>Object.entries(LEARN).map(([t,x])=>box(t,x)).join('')+box('Danger signs',emergency)
+  };
+  app.innerHTML=head('Hello, '+h(m.name))+'<button class="alt" data-say>🔊 Read this page aloud</button><button class="alt" data-tab="Alerts">🔔 Notifications '+(unread?'('+unread+' new)':'')+'</button><button class="alt" data-voice>🎤 Say: home, report, visits, card or learn</button><div id="page">'+pages[tab]()+'</div>'
+    +`<nav>${Object.keys(pages).filter(k=>k!=='Alerts'&&k!=='Learn').map(k=>`<button class="${k===tab?'on':''}" data-tab="${k}">${k}</button>`).join('')}</nav>`;
+}
+app.addEventListener('input',()=>dirty=true);
+app.addEventListener('click',async e=>{const t=e.target;
+  if(t.dataset.tab){tab=t.dataset.tab;speechSynthesis?.cancel();render();scrollTo(0,0)}
+  if(t.hasAttribute('data-say')){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(document.getElementById('page').innerText))}
+  if(t.hasAttribute('data-print')) print();
+  if(t.hasAttribute('data-find')) findClinics();
+  if(t.dataset.clinic){await q(db.rpc('set_facility',{p_name:t.dataset.clinic}));render()}
+  if(t.dataset.fill) listen(x=>{t.form[t.dataset.fill].value=x;dirty=true});
+  if(t.hasAttribute('data-voice')) listen(x=>{const w=x.toLowerCase(),k={home:'Home',report:'Report',visit:'Visits',card:'Me',learn:'Learn'},f=Object.keys(k).find(n=>w.includes(n));if(f){tab=k[f];render()}else alert('I heard: '+x)});
+  if(t.hasAttribute('data-mic')){const S=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!S) alert('Voice typing does not work on this browser. Please tap the pictures or type.');
+    else if(confirm('Your voice may be sent to your browser company to turn it into words. Continue?')){const r=new S();r.lang='en-GB';r.onresult=x=>{t.form.extra.value=x.results[0][0].transcript;dirty=true};r.onerror=()=>alert('I could not hear you. Try again or type.');dirty=true;r.start()}}
+  if(t.hasAttribute('data-out')){await db.auth.signOut();tab='Home';render()}});
+app.addEventListener('submit',async e=>{e.preventDefault();
+  const fd=new FormData(e.target), v=Object.fromEntries(fd), act=e.target.dataset.act;
+  if(act==='login'){const u=v.user.trim().toLowerCase();const c={email:u.includes('@')?u:u.replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'')+'@jallohb.github.io',password:v.password};await q(e.submitter.name==='new'?db.auth.signUp(c):db.auth.signInWithPassword(c))}
+  if(act==='link') await q(db.rpc('link_mother_full',{p_code:v.code,p_name:v.name,p_phone:v.phone,p_community:v.community,p_age:v.age,p_status:v.status,p_edd:v.edd||null,p_delivery:v.delivery||null}));
+  if(act==='request'){const m=(await q(db.from('mothers').select('id').eq('user_id',(await db.auth.getUser()).data.user.id)))[0];
+    await q(db.from('reports').insert({mother_id:m.id,symptoms:`APPOINTMENT REQUEST: ${v.type}, preferred ${v.date}`}));alert('Request sent. It is not confirmed yet.')}
+  if(act==='clinic') await q(db.rpc('set_facility',{p_name:v.facility}));
+  if(act==='report'){const s=fd.getAll('s'), text=(s.length||v.extra)?[...s,v.extra,'Started: '+v.since].filter(Boolean).join(', '):'';
+    if(!text) return alert('Choose at least one thing you feel.');
+    const urgent=s.some(x=>DANGER.includes(x));
+    if(urgent) alert('DANGER SIGN. Go to the nearest health facility NOW. Do not wait for a reply.');
+    const m=(await q(db.from('mothers').select('id').eq('user_id',(await db.auth.getUser()).data.user.id)))[0];
+    await q(db.from('reports').insert({mother_id:m.id,symptoms:text,urgent}));
+    alert('Your report was sent.')}
+  render()});
+render(); setInterval(()=>{if(!dirty&&!window.speechSynthesis?.speaking)render()},15000);
+</script></body></html>
