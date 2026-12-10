@@ -19,7 +19,7 @@ form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:6px 0}label{disp
 <script>
 const db = supabase.createClient("https://yueszuyeoxmvcaqegjza.supabase.co","sb_publishable_R3WA9HjEuqdqiFMvJx4l7Q_bXWwlmfV");
 const app = document.getElementById('app');
-let page='Dashboard', pid=null, dirty=false, D={}, term='';
+let page='Dashboard', pid=null, dirty=false, D={}, term='', flt='All';
 const h = s => String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 async function q(p){const {data,error}=await p;if(error){alert(error.message);throw error}return data}
 const today = () => new Date().toISOString().slice(0,10);
@@ -36,20 +36,29 @@ const when = s => new Date(s).toLocaleDateString();
 const STAT = ['Scheduled','Confirmed','Completed','Missed','Cancelled','Rescheduled'];
 const REF = ['Initiated','Mother contacted','Referred','Attended','Awaiting outcome','Completed'];
 
-const readings = l => table(['Date','Mother','BP (mmHg)','Pulse','Temp °C','Notes'], l.map(r=>[when(r.created_at),open(r.mother_id),h((r.sys??'-')+'/'+(r.dia??'-')),h(r.pulse),h(r.temp),h(r.note)]));
-const appts = l => table(['Date','Mother','Visit','Place and instructions','Status'], l.map(a=>[h(a.day+' '+(a.time||'')),open(a.mother_id),h(a.type),h([a.facility,a.instructions].filter(Boolean).join('. ')),
-  form('appointments',F('day','Date','date',a.day)+F('status','Status',STAT,a.status),'Update',a.id)]));
-const reports = l => table(['Received','Mother','Symptoms','Assessment and action'], l.map(r=>[when(r.created_at),open(r.mother_id),`<span class="${r.urgent?'red':''}">${r.urgent?'URGENT: ':''}${h(r.symptoms)}</span>`,
-  r.response?h(r.response):form('reports',F('response','What you assessed and did'),'Save',r.id)]));
-const refs = l => table(['Date','Mother','Reason and facility','Progress'], l.map(r=>[when(r.created_at),open(r.mother_id),h(r.reason+' → '+(r.facility||'')),
-  form('referrals',F('status','Status',REF,r.status)+F('outcome','Outcome','text',r.outcome),'Update',r.id)]));
+const bars=o=>{const max=Math.max(1,...Object.values(o));return Object.entries(o).map(([k,n])=>`<div style="display:flex;gap:8px;align-items:center"><span style="width:130px">${h(k)}</span><span style="background:var(--teal);height:14px;width:${n/max*55}%"></span>${n}</div>`).join('')};
+const tally=(l,f)=>l.reduce((o,x)=>(o[f(x)]=(o[f(x)]||0)+1,o),{});
+const last7=l=>Object.fromEntries([...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5).toISOString().slice(0,10);return [d.slice(5),l.filter(x=>x.created_at.startsWith(d)).length]}));
+// Review flags only. A qualified professional must confirm these limits against the facility protocol.
+const flag=r=>(r.sys>=140||r.dia>=90||r.temp>=38)?' <b class="red">Review</b>':'';
+const filter=opts=>`<label>Filter<select data-flt>${['All',...opts].map(o=>`<option ${o===flt?'selected':''}>${o}</option>`).join('')}</select></label>`;
+const only=(l,f)=>flt==='All'?l:l.filter(x=>f(x)===flt);
+const trend=l=>{const p=[...l].reverse().filter(r=>r.sys&&r.dia);if(p.length<2)return '';const line=(k,c)=>`<polyline fill="none" stroke="${c}" stroke-width="2" points="${p.map((r,i)=>i*300/(p.length-1)+','+(200-r[k])).join(' ')}"/>`;return `<p>Trend: systolic (red), diastolic (teal)</p><svg viewBox="0 0 300 200" style="width:100%;max-width:420px">${line('sys','#b3261e')}${line('dia','#007a70')}</svg>`};
+const activity=l=>table(['When','Mother','What happened'],l.map(a=>[new Date(a.created_at).toLocaleString(),a.mother_id?open(a.mother_id):'',h((a.action==='insert'?'Added to ':'Updated ')+a.table_name)]));
+const readings = l => table(['Date','Mother','BP (mmHg)','Pulse','Temp °C','Weight kg','Notes'], l.map(r=>[when(r.created_at),open(r.mother_id),h((r.sys??'-')+'/'+(r.dia??'-')),h(r.pulse),h(r.temp),h(r.weight),h(r.note)+flag(r)]));
+const appts = l => table(['Date','Mother','Visit','Place and instructions','Status'], l.map(a=>[h(a.day+' '+(a.time||'')),open(a.mother_id),h(a.type),h([a.reason,a.facility,a.instructions,a.outcome].filter(Boolean).join('. ')),
+  form('appointments',F('day','Date','date',a.day)+F('status','Status',STAT,a.status)+F('outcome','Outcome','text',a.outcome),'Update',a.id)]));
+const reports = l => table(['Received','Mother','Symptoms','Review'], l.map(r=>[new Date(r.created_at).toLocaleString(),open(r.mother_id),`<span class="${r.urgent?'red':''}">${r.urgent?'EMERGENCY: ':''}${h(r.symptoms)}</span>`,
+  (r.urgent&&r.status!=='Resolved'?'<p class="red">Confirm she has reached emergency care.</p>':'')+form('reports',F('status','Status',['Submitted','Received','Under review','Provider contacted mother','Assessment arranged','Referred','Resolved'],r.status)+F('response','Response (mother sees this)','text',r.response)+F('action','Action taken','text',r.action)+F('closure','Reason for closing','text',r.closure),'Save',r.id)]));
+const refs = l => table(['Date','Mother','Reason and facility','Progress'], l.map(r=>[when(r.created_at),open(r.mother_id),h((r.urgency?r.urgency+': ':'')+r.reason+' → '+(r.facility||'')),
+  form('referrals',F('status','Status',REF,r.status)+F('outcome','Outcome','text',r.outcome)+F('followup','Follow-up plan','text',r.followup),'Update',r.id)]));
 const follow = l => table(['Mother','Phone','Due','New date'], l.map(m=>[open(m.id),h(m.phone),`<span class="${m.next_followup<today()?'red':''}">${h(m.next_followup)}</span>`,form('mothers',F('next_followup','','date'),'Set',m.id)]));
-const fields = m => F('name','Full name','text',m.name)+F('age','Age','number',m.age)+F('phone','Phone','tel',m.phone)+F('community','Community','text',m.community)+F('status','Status',['Antenatal','Postnatal','Archived'],m.status)+F('edd','Expected delivery','date',m.edd)+F('delivery_date','Delivered on','date',m.delivery_date)+F('next_followup','Next follow-up','date',m.next_followup);
-const directory = () => table(['ID','Name','Status','Community','Next follow-up'], D.mothers.filter(m=>(m.name+m.phone+code(m)).toLowerCase().includes(term.toLowerCase()))
+const fields = m => F('name','Full name','text',m.name)+F('age','Age','number',m.age)+F('phone','Phone','tel',m.phone)+F('community','Community','text',m.community)+F('status','Status',['Antenatal','Postnatal','Archived'],m.status)+F('edd','Expected delivery','date',m.edd)+F('delivery_date','Delivered on','date',m.delivery_date)+F('next_followup','Next follow-up','date',m.next_followup)+F('alt_contact','Other phone','tel',m.alt_contact)+F('emergency_contact','Emergency contact','text',m.emergency_contact)+F('language','Language',['English','Krio','Mende','Temne','Limba'],m.language)+F('gravida','Gravida','number',m.gravida)+F('parity','Parity','number',m.parity)+F('delivery_type','Delivery type','text',m.delivery_type)+F('history','Medical and obstetric history','text',m.history);
+const directory = () => table(['ID','Name','Status','Community','Next follow-up'], only(D.mothers,m=>m.status).filter(m=>(m.name+m.phone+code(m)).toLowerCase().includes(term.toLowerCase()))
   .map(m=>[code(m), m.approved?open(m.id):h(m.name)+` <button data-ok="${m.id}">Approve link (confirm identity first)</button>`, h(m.status),h(m.community),h(m.next_followup)]));
 
 async function load(){
-  const names=['mothers','readings','reports','appointments','referrals','notes'];
+  const names=['mothers','readings','reports','appointments','referrals','notes','tests','followups','audit'];
   const res=await Promise.all(names.map(n=>q(db.from(n).select().order(n==='mothers'?'name':'id',{ascending:n==='mothers'}))));
   names.forEach((n,i)=>D[n]=res[i]);
 }
@@ -61,27 +70,44 @@ async function render(){
   const due=D.mothers.filter(m=>m.next_followup&&m.next_followup<=today()&&m.status!=='Archived');
   const waiting=D.reports.filter(r=>!r.response).sort((a,b)=>b.urgent-a.urgent);
   const upcoming=D.appointments.filter(a=>a.day>=today()&&['Scheduled','Confirmed','Rescheduled'].includes(a.status));
+  const open_=waiting.length, notices=[
+    ...D.reports.filter(r=>r.status!=='Resolved'&&!r.response).map(r=>[r.mother_id,(r.urgent?'EMERGENCY report':'New report')]),
+    ...D.mothers.filter(m=>!m.approved).map(m=>[m.id,'Link request waiting']),
+    ...upcoming.filter(a=>a.day===today()).map(a=>[a.mother_id,'Appointment today']),
+    ...due.map(m=>[m.id,'Follow-up due or overdue']),
+    ...D.appointments.filter(a=>a.status==='Missed').map(a=>[a.mother_id,'Missed appointment '+a.day]),
+    ...D.referrals.filter(r=>r.status!=='Completed').map(r=>[r.mother_id,'Referral: '+r.status])];
+  const charts=box('Mothers by status',bars(tally(D.mothers,m=>m.status)))+box('Symptom reports, last 7 days',bars(last7(D.reports)))+box('Appointments',bars(tally(D.appointments,a=>a.status)));
   const pages={
    Dashboard:()=>`<div class="cards">${[['Registered mothers',D.mothers.length],['Active patients',D.mothers.filter(m=>m.approved&&m.status!=='Archived').length],['Urgent reports',waiting.filter(r=>r.urgent).length],['Awaiting review',waiting.length],['Follow-ups due or overdue',due.length],['Upcoming appointments',upcoming.length],['Missed appointments',D.appointments.filter(a=>a.status==='Missed').length],['Open referrals',D.referrals.filter(r=>r.status!=='Completed').length]].map(c=>`<div><b>${c[1]}</b>${c[0]}</div>`).join('')}</div>`
-     +box('Reports needing review',reports(waiting))+box('Follow-ups due',follow(due))+box('Recent observations',readings(D.readings.slice(0,5))),
-   Mothers:()=>box('Register a mother',form('new',fields({}),'Register'))+box('Patient directory',form('search',F('term','Search name, phone or ID','text',term),'Search')+directory()),
-   Reports:()=>box('Symptom reports',reports(D.reports)),
-   Appointments:()=>box('Appointments',appts(D.appointments)),
-   'Follow-ups':()=>box('Follow-up tracker',follow(D.mothers.filter(m=>m.next_followup).sort((a,b)=>a.next_followup.localeCompare(b.next_followup)))),
-   Referrals:()=>box('Referrals',refs(D.referrals)),
+     +box('Reports needing review',reports(waiting))+box('Follow-ups due',follow(due))+box('Recent observations',readings(D.readings.slice(0,5)))+charts+box('Recent registrations',D.mothers.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,5).map(m=>open(m.id)).join(' ')||'None yet.')+box('Recent activity',activity(D.audit.slice(0,10))),
+   Observations:()=>box('Clinical observations',readings(D.readings)),
+   Notes:()=>box('Clinical notes',table(['Date','Mother','Category','Note'],D.notes.map(n=>[when(n.created_at),open(n.mother_id),h(n.category),h(n.note)]))),
+   Notifications:()=>box('Notifications',table(['Mother','Notice'],notices.map(n=>[open(n[0]),h(n[1])]))),
+   Analytics:()=>charts+box('Totals',bars({'Registered':D.mothers.length,'Visits completed':D.appointments.filter(a=>a.status==='Completed').length,'Visits missed':D.appointments.filter(a=>a.status==='Missed').length,'Referrals completed':D.referrals.filter(r=>r.status==='Completed').length}))+box('Activity log',activity(D.audit)),
+   Profile:()=>box(h(prov.name),`${h(prov.role)} · ${h(prov.code)}`+form('phone',F('phone','Phone mothers can call','tel',prov.phone),'Save')+form('password',F('password','New password','password'),'Change password')),
+   Mothers:()=>box('Register a mother',form('new',fields({}),'Register'))+box('Patient directory',form('search',F('term','Search name, phone or ID','text',term),'Search')+filter(['Antenatal','Postnatal','Archived'])+directory()),
+   Reports:()=>box('Symptom reports',filter(['Emergency','Routine'])+reports(only(D.reports,r=>r.urgent?'Emergency':'Routine'))),
+   Appointments:()=>box('Appointments',filter(STAT)+appts(only(D.appointments,a=>a.status))),
+   'Follow-ups':()=>box('Next 14 days',table(['Date','Mother','What'],[...upcoming.map(a=>[a.day,a.mother_id,a.type]),...D.mothers.filter(m=>m.next_followup>=today()).map(m=>[m.next_followup,m.id,'Follow-up'])].filter(x=>Date.parse(x[0])<Date.now()+14*864e5).sort((a,b)=>a[0].localeCompare(b[0])).map(x=>[h(x[0]),open(x[1]),h(x[2])])))+box('Follow-up tracker',follow(D.mothers.filter(m=>m.next_followup).sort((a,b)=>a.next_followup.localeCompare(b.next_followup)))),
+   Referrals:()=>box('Referrals',filter(REF)+refs(only(D.referrals,r=>r.status))),
    Patient:()=>{const m=mom(pid), of=k=>D[k].filter(x=>x.mother_id===pid);
-     return box(`${h(m.name)} (${code(m)})`,form('mothers',fields(m),'Save changes',m.id))
-     +box('Clinical observations',form('add:readings',F('sys','Systolic','number')+F('dia','Diastolic','number')+F('pulse','Pulse','number')+F('temp','Temp °C','number')+F('note','Notes'),'Record')+readings(of('readings')))
+     return box(`${h(m.name)} (${code(m)}) · ${h(m.facility||'clinic not chosen')}`,form('mothers',fields(m),'Save changes',m.id))
+     +box('Clinical observations',form('add:readings',F('sys','Systolic','number')+F('dia','Diastolic','number')+F('pulse','Pulse','number')+F('temp','Temp °C','number')+F('weight','Weight kg','number')+F('note','Notes'),'Record')+trend(of('readings'))+readings(of('readings')))
+     +box('Follow-up records',form('add:followups',F('outcome','Result',['Completed','Missed','Phone contact','Home visit'])+F('reason','Reason or findings')+F('plan','Next plan'),'Record')+table(['Date','Result','Reason','Plan'],of('followups').map(f=>[when(f.created_at),h(f.outcome),h(f.reason),h(f.plan)])))
+     +box('History of changes',activity(of('audit')))
+     +box('Tests and screening',form('add:tests',F('name','Test',['Urine test','Ultrasound','Glucose screening','Haemoglobin','Malaria test','HIV screening','Other'])+F('result','Result and notes')+F('week','Week','number'),'Save test')+table(['Date','Test','Result','Week'],of('tests').map(t=>[when(t.created_at),h(t.name),h(t.result),h(t.week)])))
      +box('Symptom reports',reports(of('reports')))
-     +box('Appointments',form('add:appointments',F('day','Date','date')+F('time','Time','time')+F('type','Visit',['Antenatal visit','Postnatal visit','Blood pressure review','Clinical assessment','Home visit','Urgent assessment'])+F('facility','Facility')+F('instructions','Instructions'),'Schedule')+appts(of('appointments')))
-     +box('Referrals',form('add:referrals',F('reason','Reason')+F('facility','Receiving facility'),'Refer')+refs(of('referrals')))
-     +box('Clinical notes',form('add:notes',F('note','New note'),'Add note')+table(['Date','Note'],of('notes').map(n=>[when(n.created_at),h(n.note)])))}
+     +box('Appointments',form('add:appointments',F('day','Date','date')+F('time','Time','time')+F('type','Visit',['Antenatal visit','Postnatal visit','Blood pressure review','Clinical assessment','Home visit','Urgent assessment'])+F('facility','Facility')+F('reason','Reason')+F('instructions','Instructions'),'Schedule')+appts(of('appointments')))
+     +box('Referrals',form('add:referrals',F('reason','Reason')+F('facility','Receiving facility')+F('urgency','Urgency',['Emergency','Urgent','Routine']),'Refer')+refs(of('referrals')))
+     +box('Clinical notes',form('add:notes',F('category','Category',['Assessment','Phone contact','Home visit','General'])+F('note','New note'),'Add note')+table(['Date','Category','Note'],of('notes').map(n=>[when(n.created_at),h(n.category),h(n.note)])))}
   };
-  app.innerHTML=`<nav><h2>MAMA-7</h2><p>${h(prov.name)}<br>${h(prov.role)}, ${h(prov.code)}</p>${Object.keys(pages).filter(p=>p!=='Patient').map(p=>`<button class="${p===page?'on':''}" data-page="${p}">${p}</button>`).join('')}<button data-out>Sign out</button></nav><main><h2>${page}</h2>${pages[page]()}<small>Supports clinical judgement. It does not diagnose and is not a 24-hour emergency service.</small></main>`;
+  app.innerHTML=`<nav><h2>MAMA-7</h2><p>${h(prov.name)}<br>${h(prov.role)}, ${h(prov.code)}</p>${Object.keys(pages).filter(p=>p!=='Patient').map(p=>`<button class="${p===page?'on':''}" data-page="${p}">${p}${p==='Notifications'&&notices.length?' ('+notices.length+')':''}</button>`).join('')}<button data-out>Sign out</button></nav><main><h2>${page}</h2>${pages[page]()}<small>Supports clinical judgement. It does not diagnose and is not a 24-hour emergency service.</small></main>`;
 }
 app.addEventListener('input',()=>dirty=true);
+app.addEventListener('change',e=>{if('flt' in e.target.dataset){flt=e.target.value;render()}});
 app.addEventListener('click',async e=>{const d=e.target.dataset;
-  if(d.page){page=d.page;render()}
+  if(d.page){page=d.page;flt='All';render()}
   if(d.open){pid=d.open;page='Patient';render()}
   if(d.ok){await q(db.from('mothers').update({approved:true}).eq('id',d.ok));render()}
   if('out' in d){await db.auth.signOut();page='Dashboard';render()}});
@@ -89,6 +115,8 @@ app.addEventListener('submit',async e=>{e.preventDefault();
   const {act,id}=e.target.dataset, v=Object.fromEntries([...new FormData(e.target)].map(([k,x])=>[k,x||null]));
   if(act==='login') await q(db.auth.signInWithPassword(v));
   else if(act==='search') term=v.term||'';
+  else if(act==='phone'){const {data:{user}}=await db.auth.getUser();await q(db.from('providers').update(v).eq('id',user.id));alert('Saved.')}
+  else if(act==='password'){await q(db.auth.updateUser(v));alert('Password changed.')}
   else if(act==='new'){const {data:{user}}=await db.auth.getUser();await q(db.from('mothers').insert({...v,provider_id:user.id,approved:true}))}
   else if(act.startsWith('add:')) await q(db.from(act.slice(4)).insert({...v,mother_id:pid}));
   else await q(db.from(act).update(v).eq('id',id));
